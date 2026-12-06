@@ -1,7 +1,7 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com/:path*" },
-    { "source": "/auth/:path*", "destination": "https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com/auth/:path*" },
+    { "source": "/api/:path*", "destination": "https://twoh-store.onrender.com/:path*" },
+    { "source": "/auth/:path*", "destination": "https://twoh-store.onrender.com/auth/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
