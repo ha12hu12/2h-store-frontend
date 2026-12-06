@@ -1,12 +1,38 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
-    <title>المتجر</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>2h-store</title>
+    <meta name="description" content="متجر العائلة: أضف منتجاتك، اشتر، وتابع ديونك — حتى بدون نت." />
+    <meta name="theme-color" content="#203C94" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="2h-store" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script>
+      // نطبّق الثيم قبل أول رسم عشان ما يصير وميض (فلاش) أبيض في الوضع الليلي
+      (function () {
+        try {
+          var t = localStorage.getItem('2h:theme')
+          if (t !== 'light' && t !== 'dim' && t !== 'dark') {
+            t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+          }
+          document.documentElement.dataset.theme = t
+          var c = { light: '#203C94', dim: '#222C49', dark: '#0E1630' }[t]
+          document.querySelector('meta[name=theme-color]').setAttribute('content', c)
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>لازم تفعّل JavaScript عشان يشتغل التطبيق.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

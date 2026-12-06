@@ -1,19 +1,20 @@
 {
   "rewrites": [
-    {
-      "source": "/((?!loaderio-0146f5ac8e18116efede814f9dffd1aa\\.txt).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/api/:path*", "destination": "https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com/:path*" },
+    { "source": "/auth/:path*", "destination": "https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com/auth/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
     {
-      "source": "/loaderio-0146f5ac8e18116efede814f9dffd1aa.txt",
+      "source": "/sw.js",
       "headers": [
-        {
-          "key": "Content-Type",
-          "value": "text/plain"
-        }
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
       ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
 }

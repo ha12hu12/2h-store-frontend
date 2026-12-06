@@ -1,0 +1,120 @@
+/* ============ هوية 2h-store: الألوان من الشعار نفسه ============
+   سماوي (دائرة الفرشاة)  #90D0FE
+   ملكي  (خلفية الشعار)   #3A54A4
+   كحلي  (كلمة 2h-store)   #203C94
+   فحمي  (الدوّامة)        #283236
+   + لون وظيفي واحد (عنبري) مخصص للعمليات المعلّقة بدون نت */
+:root {
+  --sky: #90d0fe;
+  --royal: #3a54a4;
+  --ink: #203c94;
+  --slate: #283236;
+
+  --font: 'Readex Pro Variable', 'Segoe UI', Tahoma, 'Noto Naskh Arabic', system-ui, sans-serif;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.15rem;
+  --fs-xl: 1.4rem;
+  --fs-2xl: 1.85rem;
+
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --gutter: 16px;
+  --bar-h: 56px;
+  --nav-h: 64px;
+  --rail-w: 236px;
+
+  /* ضربة الفرشاة: خلفية السعر، نفس لون ونبرة دائرة الشعار */
+  --brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 44' preserveAspectRatio='none'%3E%3Cpath fill='%2390D0FE' d='M5 10C22 4 42 8 62 5s40-3 54 4l2 6-3 5 4 6-3 6 2 6C98 42 78 38 58 41S20 39 6 38l2-6-5-5 4-6-5-6z'/%3E%3C/svg%3E");
+
+  /* ---------- نهاري (الافتراضي) ---------- */
+  color-scheme: light;
+  --bg: #f0f6fd;
+  --surface: #ffffff;
+  --surface-2: #e7f0fa;
+  --line: #d2e0f0;
+  --text: #283236;
+  --text-dim: #5a6975;
+  --heading: #203c94;
+  --primary: #203c94;
+  --on-primary: #ffffff;
+  --primary-soft: #dcebfb;
+  --bar-bg: #203c94;
+  --bar-fg: #ffffff;
+  --brand-fg: #90d0fe;
+  --focus: #3a54a4;
+  --danger: #b3261e;
+  --danger-soft: #fce8e6;
+  --success: #17794a;
+  --success-soft: #ddf3e8;
+  --pending-bg: #fff3d6;
+  --pending-line: #e2a93b;
+  --pending-fg: #7a4300;
+  --pending-strong: #9a4f00;
+  --on-pending: #ffffff;
+  --shadow: 0 12px 32px rgb(32 60 148 / 0.18);
+  --overlay: rgb(14 22 54 / 0.55);
+}
+
+/* ---------- خافت: درجة بين النهاري والليلي ---------- */
+[data-theme='dim'] {
+  color-scheme: dark;
+  --bg: #1e2740;
+  --surface: #27324f;
+  --surface-2: #303d60;
+  --line: #3e4b72;
+  --text: #e7edfa;
+  --text-dim: #a8b5d2;
+  --heading: #bfe3ff;
+  --primary: #90d0fe;
+  --on-primary: #0f2250;
+  --primary-soft: #33436e;
+  --bar-bg: #222c49;
+  --bar-fg: #e7edfa;
+  --brand-fg: #90d0fe;
+  --focus: #90d0fe;
+  --danger: #ff9a92;
+  --danger-soft: #4a2b33;
+  --success: #6ee0a6;
+  --success-soft: #244538;
+  --pending-bg: #3b3120;
+  --pending-line: #b8862b;
+  --pending-fg: #ffd98a;
+  --pending-strong: #f5b73d;
+  --on-pending: #2a1b00;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  --overlay: rgb(8 12 30 / 0.65);
+}
+
+/* ---------- ليلي ---------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b1124;
+  --surface: #121a34;
+  --surface-2: #1a2444;
+  --line: #26335a;
+  --text: #eaf1ff;
+  --text-dim: #9aa8c8;
+  --heading: #bfe3ff;
+  --primary: #90d0fe;
+  --on-primary: #0a1534;
+  --primary-soft: #1f2d57;
+  --bar-bg: #0e1630;
+  --bar-fg: #eaf1ff;
+  --brand-fg: #90d0fe;
+  --focus: #90d0fe;
+  --danger: #ff9a92;
+  --danger-soft: #3d2029;
+  --success: #6ee0a6;
+  --success-soft: #1b3a2e;
+  --pending-bg: #2f2512;
+  --pending-line: #9e7424;
+  --pending-fg: #ffd27a;
+  --pending-strong: #f5b73d;
+  --on-pending: #2a1b00;
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  --overlay: rgb(2 5 16 / 0.7);
+}

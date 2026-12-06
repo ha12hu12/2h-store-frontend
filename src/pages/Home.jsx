@@ -1,126 +1,84 @@
-import { useEffect, useState } from 'react'
-import { api } from '../lib/api.js'
-import { useAuth } from '../context/AuthContext.jsx'
-import { useToast } from '../components/Toast.jsx'
-import ProductCard from '../components/ProductCard.jsx'
-import ConfirmModal from '../components/ConfirmModal.jsx'
-import EmptyState from '../components/EmptyState.jsx'
-import Spinner from '../components/Spinner.jsx'
+import { useEffect, useMemo, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import Icon from '../components/Icon'
+import ProductCard, { PendingCreateCard } from '../components/ProductCard'
+import { InstallCard, PushPrompt } from '../components/Prompts'
+import { EmptyState, ErrorBox, PageHead, SkeletonGrid, Spinner } from '../components/ui'
+import { flatten, pendingFlags, useMe, usePendingItems, useProducts } from '../lib/data'
 
 export default function Home() {
-  const { token, username, refreshMoney } = useAuth()
-  const toast = useToast()
-  const [products, setProducts] = useState([])
-  const [loading, setLoading] = useState(true)
+  const q = useProducts()
+  const me = useMe().data
+  const items = usePendingItems()
+  const products = useMemo(() => flatten(q.data), [q.data])
+  const creates = useMemo(() => items.filter((i) => i.type === 'product.create' && i.state !== 'failed'), [items])
+  const flags = useMemo(() => pendingFlags(items), [items])
+  const sentinel = useRef(null)
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q
 
-  // regular buy
-  const [confirmProduct, setConfirmProduct] = useState(null)
-  const [buying, setBuying] = useState(false)
+  // نحمّل الصفحة التالية لما يقترب المستخدم من آخر القائمة
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !hasNextPage) return undefined
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !isFetchingNextPage) fetchNextPage()
+      },
+      { rootMargin: '500px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  // pledge
-  const [confirmPledge, setConfirmPledge] = useState(null)
-  const [pledging, setPledging] = useState(false)
-
-  async function load() {
-    setLoading(true)
-    try {
-      const data = await api.getProducts(token)
-      setProducts(data)
-    } catch (err) {
-      setProducts(err.status === 404 ? [] : products)
-      if (err.status !== 404) toast.push(err.message, 'error')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => { load() }, []) // eslint-disable-line
-
-  async function confirmBuy() {
-    setBuying(true)
-    try {
-      await api.buyProduct(confirmProduct.id, token)
-      toast.push(`تم شراء ${confirmProduct.product_name}`)
-      setConfirmProduct(null)
-      await Promise.all([load(), refreshMoney()])
-    } catch (err) {
-      toast.push(err.message, 'error')
-    } finally {
-      setBuying(false)
-    }
-  }
-
-  async function confirmPledgeAction() {
-    setPledging(true)
-    try {
-      await api.pledgeProduct(confirmPledge.id, token)
-      toast.push(`تم اشتراكك في قطة ${confirmPledge.product_name} 💰`)
-      setConfirmPledge(null)
-      await Promise.all([load(), refreshMoney()])
-    } catch (err) {
-      toast.push(err.message, 'error')
-    } finally {
-      setPledging(false)
-    }
-  }
-
-  if (loading) {
-    return <div className="flex justify-center py-16 text-awning"><Spinner /></div>
-  }
-
-  if (products.length === 0) {
-    return <EmptyState title="الرف فاضي" hint="ما فيه منتجات معروضة حاليًا" />
-  }
-
-  const myShare = (p) =>
-    p.pledge_shares ? Object.values(p.pledge_shares)[0] : null
+  const offlineEmpty = q.isPending && q.fetchStatus === 'paused' && products.length === 0
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
-        {products.map((p) => {
-          const isOwn = p.owner?.username === username
-          const isPledge = !!p.pledge_shares
-          return (
-            <ProductCard
-              key={p.id}
-              product={p}
-              isOwn={isOwn}
-              currentUsername={username}
-              buying={buying && confirmProduct?.id === p.id}
-              pledging={pledging && confirmPledge?.id === p.id}
-              onBuy={() => setConfirmProduct(p)}
-              onPledge={() => setConfirmPledge(p)}
-            />
-          )
-        })}
-      </div>
+      <PushPrompt />
+      <InstallCard />
+      <PageHead title="المنتجات" />
 
-      {/* regular buy modal */}
-      <ConfirmModal
-        open={!!confirmProduct}
-        title={`شراء ${confirmProduct?.product_name ?? ''}؟`}
-        body={confirmProduct
-          ? `بسعر ${confirmProduct.price.toLocaleString('en-US')} ر.س، بينخصم من رصيدك مباشرة.`
-          : ''}
-        confirmLabel="تأكيد الشراء"
-        loading={buying}
-        onConfirm={confirmBuy}
-        onCancel={() => setConfirmProduct(null)}
-      />
+      {creates.length > 0 && (
+        <section className="section">
+          <h2 className="section-title">
+            <Icon name="wifiOff" /> بانتظار النشر (أضفتها بدون نت)
+          </h2>
+          <div className="grid-products">
+            {creates.map((i) => (
+              <PendingCreateCard key={i.id} item={i} />
+            ))}
+          </div>
+        </section>
+      )}
 
-      {/* pledge modal */}
-      <ConfirmModal
-        open={!!confirmPledge}
-        title={`قط في ${confirmPledge?.product_name ?? ''}؟`}
-        body={confirmPledge
-          ? `حصتك ${myShare(confirmPledge)?.toLocaleString('en-US')} ر.س، بتنخصم من رصيدك.`
-          : ''}
-        confirmLabel="قط معنا 💰"
-        loading={pledging}
-        onConfirm={confirmPledgeAction}
-        onCancel={() => setConfirmPledge(null)}
-      />
+      {offlineEmpty ? (
+        <EmptyState title="ما فيه بيانات محفوظة" body="افتح التطبيق مرة وأنت متصل بالإنترنت عشان نحفظ المنتجات. وتقدر تضيف منتج حتى بدون نت." action={<Link to="/new" className="btn btn-primary">أضف منتج</Link>} />
+      ) : q.isPending ? (
+        <SkeletonGrid />
+      ) : q.isError && products.length === 0 ? (
+        <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+      ) : products.length === 0 && creates.length === 0 ? (
+        <EmptyState title="ما فيه منتجات للحين" body="كن أول من يضيف منتج!" action={<Link to="/new" className="btn btn-primary">أضف منتج</Link>} />
+      ) : (
+        <>
+          <div className="grid-products">
+            {products.map((p) => (
+              <ProductCard key={p.id} product={p} me={me} flags={flags[p.id]} />
+            ))}
+          </div>
+          {hasNextPage && (
+            <div className="load-more" ref={sentinel}>
+              {isFetchingNextPage ? (
+                <Spinner />
+              ) : (
+                <button className="btn btn-outline" onClick={() => fetchNextPage()}>
+                  تحميل المزيد
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </>
   )
 }

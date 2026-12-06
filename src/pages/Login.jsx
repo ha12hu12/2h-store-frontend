@@ -1,85 +1,80 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Store } from 'lucide-react'
-import { api } from '../lib/api.js'
-import { useAuth } from '../context/AuthContext.jsx'
-import Spinner from '../components/Spinner.jsx'
+import { useRef, useState } from 'react'
+import { Link, Navigate, useLocation } from 'react-router-dom'
+import Icon from '../components/Icon'
+import Captcha from '../components/Captcha'
+import { Splash } from '../components/AppShell'
+import logo from '../assets/brand/logo-disc.png'
+import { useAuth } from '../lib/auth'
+import { useConnection } from '../lib/connection'
+import { friendly } from '../lib/errors'
 
 export default function Login() {
-  const [username, setUsername] = useState('')
+  const { status, login } = useAuth()
+  const loc = useLocation()
+  const { online, slow } = useConnection()
+  const captcha = useRef(null)
+  const [username, setUsername] = useState(loc.state?.username || '')
   const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const auth = useAuth()
-  const navigate = useNavigate()
 
-  async function handleSubmit(e) {
+  if (status === 'booting') return <Splash />
+  if (status === 'authed') return <Navigate to={loc.state?.from || '/'} replace />
+
+  async function submit(e) {
     e.preventDefault()
     setError('')
-    setLoading(true)
+    if (!online) return setError('تسجيل الدخول يحتاج إنترنت.')
+    if (!username.trim() || !password) return setError('اكتب اسم المستخدم وكلمة المرور.')
+    setBusy(true)
     try {
-      const { access_token } = await api.login(username, password)
-      auth.login(access_token, username)
-      navigate('/')
+      const token = await captcha.current.getToken('login')
+      if (!token) {
+        setError('أكّد إنك مو روبوت أولاً.')
+        return
+      }
+      await login({ username: username.trim(), password, captcha: token })
     } catch (err) {
-      setError(err.message)
+      setError(err?.message === 'captcha-load' ? 'ما قدرنا نحمّل التحقق من الروبوت. تأكد من الإنترنت.' : friendly(err))
+      captcha.current?.reset()
     } finally {
-      setLoading(false)
+      setBusy(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-6">
-      <div className="w-full max-w-xs rise-in">
-        <div className="text-center mb-8">
-          <div className="mx-auto mb-3 w-14 h-14 rounded-2xl bg-awning text-white flex items-center justify-center">
-            <Store size={26} />
-          </div>
-          <h1 className="font-display font-bold text-2xl">تسجيل الدخول</h1>
+    <div className="auth-page">
+      <form className="auth-card" onSubmit={submit} noValidate>
+        <img className="auth-logo" src={logo} alt="2h-store" width="190" height="181" />
+        <h1>تسجيل الدخول</h1>
+        <div className="field">
+          <label htmlFor="u">اسم المستخدم</label>
+          <input id="u" className="input" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false" value={username} onChange={(e) => setUsername(e.target.value)} />
         </div>
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          <input
-            type="text"
-            placeholder="اسم المستخدم"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-            autoFocus
-            className="w-full rounded-tag border border-stone bg-card px-4 py-3 text-sm focus:border-awning outline-none"
-          />
-          <input
-            type="password"
-            placeholder="كلمة المرور"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="w-full rounded-tag border border-stone bg-card px-4 py-3 text-sm focus:border-awning outline-none"
-          />
-
-          {error && (
-            <p className="text-brick text-sm text-center bg-brickfaint rounded-tag py-2 px-3">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="mt-1 w-full py-3 rounded-tag bg-awning text-white font-bold text-sm hover:bg-awningdark active:scale-[0.98] transition disabled:opacity-60 flex items-center justify-center gap-2"
-          >
-            {loading && <Spinner />}
-            دخول
-          </button>
-        </form>
-
-        <p className="text-center text-sm text-inkfaint mt-6">
-          ليس لديك حساب؟{' '}
-          <Link to="/signup" className="text-awning font-bold hover:underline">
-            سجل الآن
-          </Link>
+        <div className="field">
+          <label htmlFor="p">كلمة المرور</label>
+          <div className="input-wrap">
+            <input id="p" className="input" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" className="icon-btn" aria-label={show ? 'أخفِ كلمة المرور' : 'أظهر كلمة المرور'} onClick={() => setShow((s) => !s)}>
+              <Icon name={show ? 'eyeOff' : 'eye'} />
+            </button>
+          </div>
+        </div>
+        <Captcha ref={captcha} />
+        {error && (
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+        )}
+        {busy && slow > 0 && <div className="hint center">السيرفر يصحى من النوم… لحظات.</div>}
+        <button className="btn btn-primary btn-block" disabled={busy}>
+          {busy ? <span className="spinner" /> : 'ادخل'}
+        </button>
+        <p className="auth-foot">
+          ما عندك حساب؟ <Link to="/register">أنشئ حساب</Link>
         </p>
-      </div>
+      </form>
     </div>
   )
 }

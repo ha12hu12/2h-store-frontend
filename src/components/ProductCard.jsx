@@ -1,137 +1,69 @@
-// src/components/ProductCard.jsx
+import { Link } from 'react-router-dom'
+import Icon from './Icon'
+import { Avatar, PriceTag, ProductImage } from './ui'
+import { cx, num } from '../lib/format'
 
-function parsePledge(pledge_shares, username, isOwn) {
-  if (!pledge_shares) return { kind: 'regular' }
-  if (pledge_shares.message) return { kind: 'locked' }
-
-  if (isOwn) {
-    const participants = Object.entries(pledge_shares)
-    const myShare = pledge_shares[username] ?? null
-    return { kind: 'owner', participants, myShare }
-  }
-
-  const myShare = Object.values(pledge_shares)[0]
-  return { kind: 'participant', myShare }
-}
-
-export default function ProductCard({ product, isOwn, currentUsername, onBuy, onPledge, buying, pledging }) {
-  const outOfStock = product.amount <= 0
-  const pledge = parsePledge(product.pledge_shares, currentUsername, isOwn)
-  const isPledgeProduct = pledge.kind !== 'regular'
+export default function ProductCard({ product, me, flags = {} }) {
+  const pledge = product.pledge_shares
+  const myShare = pledge && me ? pledge[me.username] : undefined
+  const out = !pledge && product.amount <= 0
+  const pend = flags.delete ? 'حذف بانتظار الإنترنت' : flags.buy ? 'شراء بانتظار الإنترنت' : flags.update ? 'تعديل بانتظار الإنترنت' : null
 
   return (
-    <div className="bg-card/70 border border-stone rounded-2xl overflow-hidden flex flex-col">
-
-      {/* image */}
-      <div className={`aspect-square bg-stone flex items-center justify-center relative ${outOfStock ? 'grayscale opacity-60' : ''}`}>
-        {product.image_url ? (
-          <img
-            src={product.image_url}
-            alt={product.product_name}
-            className="w-full h-full object-cover"
-            onError={(e) => { e.currentTarget.style.display = 'none' }}
-          />
-        ) : (
-          <span className="text-3xl select-none">{isPledgeProduct ? '💰' : '٠'}</span>
-        )}
-
-        {isPledgeProduct && (
-          <span className="absolute top-2 right-2 text-[10px] font-bold bg-mustard/90 text-ink px-2 py-0.5 rounded-full">
-            قطة
-          </span>
-        )}
-
-        {pledge.kind === 'locked' && (
-          <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-            <span className="text-white text-[11px] font-bold bg-black/50 px-2 py-1 rounded-lg">
-              🔒 مو من المشاركين
+    <Link to={`/product/${product.id}`} className={cx('pcard', pend && 'is-pending')}>
+      <div className="pcard-media">
+        <ProductImage src={product.image_url} />
+        <PriceTag value={product.price} />
+        <div className="chips">
+          {pledge && <span className="chip chip-sky">قَطّة</span>}
+          {out && <span className="chip chip-out">خلص</span>}
+        </div>
+      </div>
+      <div className="pcard-body">
+        <h3 className="pcard-title">{product.product_name}</h3>
+        <div className="pcard-meta">
+          <Avatar name={product.owner.username} size={22} />
+          <span className="grow">{product.owner.username}</span>
+          {!pledge && !out && (
+            <span>
+              باقي <b className="num">{product.amount}</b>
             </span>
-          </div>
+          )}
+        </div>
+        {myShare != null && (
+          <span className="chip chip-ok">
+            حصتك: <span className="num">{num(myShare)}</span>
+          </span>
         )}
       </div>
-
-      <div className="p-3 flex flex-col gap-1 flex-1">
-        <h3 className="font-display font-bold text-sm leading-snug line-clamp-1">
-          {product.product_name}
-        </h3>
-
-        {/* owner name — faint */}
-        {product.owner?.username && (
-          <p className="text-[10px] text-inkfaint leading-none">
-            {product.owner.username}
-          </p>
-        )}
-
-        {product.description && (
-          <p className="text-xs text-inkfaint line-clamp-2 flex-1 mt-0.5">
-            {product.description}
-          </p>
-        )}
-
-        {/* pledge progress bar — visible to owner only */}
-        {pledge.kind === 'owner' && (() => {
-          const total = pledge.participants.reduce((s, [, v]) => s + v, 0)
-          const paid  = Math.max(0, total - product.price)
-          const pct   = total > 0 ? Math.min(100, (paid / total) * 100) : 0
-          return (
-            <div className="mt-1.5">
-              <div className="w-full bg-stone rounded-full h-1.5 mb-1">
-                <div
-                  className="h-1.5 rounded-full bg-awning transition-all"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-[10px] font-mono">
-                <span className="text-awning">{paid.toLocaleString('en-US')} ر.س دُفع</span>
-                <span className="text-inkfaint">باقي {product.price.toLocaleString('en-US')} ر.س</span>
-              </div>
-            </div>
-          )
-        })()}
-
-        <div className="flex items-center justify-between mt-1.5 gap-1.5">
-
-          {/* price tag */}
-          <span className="price-tag bg-mustard/15 text-mustarddark text-xs shrink-0">
-            {pledge.kind === 'participant'
-              ? `${pledge.myShare.toLocaleString('en-US')} ر.س`
-              : `${product.price.toLocaleString('en-US')} ر.س`}
-          </span>
-
-          {/* action button */}
-          {outOfStock ? (
-            <span className="text-xs font-medium text-inkfaint">غير متوفر</span>
-          ) : pledge.kind === 'locked' ? (
-            <span className="text-xs font-medium text-inkfaint">قطة مغلقة</span>
-          ) : pledge.kind === 'participant' ? (
-            <button
-              onClick={onPledge}
-              disabled={pledging}
-              className="text-xs font-bold bg-mustard text-ink rounded-tag px-2.5 py-1.5 hover:bg-mustarddark active:scale-95 transition disabled:opacity-60 whitespace-nowrap"
-            >
-              {pledging ? 'جارٍ...' : 'قط معنا 💰'}
-            </button>
-          ) : pledge.kind === 'owner' && pledge.myShare != null ? (
-            <button
-              onClick={onPledge}
-              disabled={pledging}
-              className="text-xs font-bold bg-mustard text-ink rounded-tag px-2.5 py-1.5 hover:bg-mustarddark active:scale-95 transition disabled:opacity-60 whitespace-nowrap"
-            >
-              {pledging ? 'جارٍ...' : 'قط 💰'}
-            </button>
-          ) : pledge.kind === 'owner' ? (
-            <span className="text-xs font-medium text-inkfaint">قطتك</span>
-          ) : (
-            <button
-              onClick={onBuy}
-              disabled={buying}
-              className="text-xs font-bold bg-awning text-white rounded-tag px-3 py-1.5 hover:bg-awningdark active:scale-95 transition disabled:opacity-60"
-            >
-              {buying ? 'جارٍ...' : 'شراء'}
-            </button>
-          )}
-
+      {pend && (
+        <div className="pending-tag">
+          <Icon name="wifiOff" size={16} />
+          <span>{pend}: لن تتم حتى يرجع الإنترنت</span>
         </div>
+      )}
+    </Link>
+  )
+}
+
+// منتج أضفته بدون نت وما انرفع للسيرفر للحين
+export function PendingCreateCard({ item }) {
+  const p = item.payload
+  return (
+    <div className="pcard is-pending" aria-label="منتج بانتظار النشر">
+      <div className="pcard-media">
+        <ProductImage src={p.image_url} />
+        <PriceTag value={p.price} />
+        <div className="chips">
+          <span className="chip chip-pending">لم يُنشر بعد</span>
+        </div>
+      </div>
+      <div className="pcard-body">
+        <h3 className="pcard-title">{p.product_name}</h3>
+      </div>
+      <div className="pending-tag">
+        <Icon name="wifiOff" size={16} />
+        <span>إضافة بدون نت: لن تتم حتى يرجع الإنترنت</span>
       </div>
     </div>
   )

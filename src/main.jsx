@@ -1,28 +1,28 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
+import '@fontsource-variable/readex-pro'
+import './styles/tokens.css'
+import './styles/base.css'
+import './styles/components.css'
+import './styles/pages.css'
+import './lib/install' // يلتقط حدث "ثبّت التطبيق" مبكراً قبل ما React يشتغل
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import App from './App.jsx'
-import { AuthProvider } from './context/AuthContext.jsx'
-import { ThemeProvider } from './context/ThemeContext.jsx'
-import { ToastProvider } from './components/Toast.jsx'
-import './index.css'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import App from './App'
+import { persistOptions, queryClient } from './lib/query'
+import { ThemeProvider } from './lib/theme'
+import { initQueue } from './lib/queue'
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <ThemeProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </ToastProvider>
-      </ThemeProvider>
-    </BrowserRouter>
-  </React.StrictMode>,
+initQueue()
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <ThemeProvider>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </PersistQueryClientProvider>
+    </ThemeProvider>
+  </StrictMode>,
 )
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js')
-    .then(() => console.log('Service Worker: مسجل'))
-    .catch((err) => console.log('فشل التسجيل:', err))
-}

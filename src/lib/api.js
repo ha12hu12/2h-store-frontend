@@ -1,116 +1,140 @@
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+import { API_BASE } from '../config'
+import { ApiError } from './errors'
+import { trackRequest } from './connection'
 
-const ERROR_TRANSLATIONS = [
-  [/there is no products? in the database/i, 'ما فيه منتجات حاليًا'],
-  [/you have no products\.?/i, 'ما عندك منتجات بعد'],
-  [/there is no product with name/i, 'ما لقينا منتج بهذا الاسم'],
-  [/no product found with id/i, 'ما لقينا هذا المنتج'],
-  [/there is no product with id/i, 'ما لقينا هذا المنتج'],
-  [/you don.?t have permission to edit this product/i, 'ما تقدر تعدل هذا المنتج لأنه مو لك'],
-  [/you cant delete this product bc its not yours/i, 'ما تقدر تحذف هذا المنتج لأنه مو لك'],
-  [/already added .* to the cart/i, 'أنت مشتري هذا المنتج بالفعل'],
-  [/the product is out! ?- ?sry/i, 'نفدت كمية هذا المنتج'],
-  [/you dont have enough cash to buy/i, 'رصيدك ما يكفي لشراء هذا المنتج'],
-  [/you have no debts/i, 'ما فيه ديون عليك حاليًا'],
-  [/is not allowed to alter paid/i, 'ما تقدر تعلّم هذا الدفع لأنك مو صاحب المنتج'],
-  [/cant change/i, 'ما تقدر تعدل هذا العنصر لأنه مو لك'],
-  [/could not validate credentials/i, 'تعذّر التحقق من هويتك، سجل دخولك من جديد'],
-  [/^not found$/i, 'ما لقينا الشيء المطلوب'],
-  [/incorrect (username|password)/i, 'اسم المستخدم أو كلمة المرور غير صحيحة'],
-  // v2 — pledge errors
-  [/user .* is not in the pledge/i, 'أنت مو من ضمن المشاركين في هذه القطة'],
-  [/already pledged/i, 'اشتركت بهذه القطة من قبل'],
-  [/pledge amount exceeds/i, 'مبلغ القطة تجاوز السعر الكامل'],
-  [/not a pledge product/i, 'هذا المنتج مو قطة'],
-]
-
-function translateDetail(detail) {
-  const match = ERROR_TRANSLATIONS.find(([pattern]) => pattern.test(detail))
-  return match ? match[1] : detail
+/* ============ الجلسة =============
+   - access token: يعيش في الذاكرة فقط (ما نكتبه في localStorage عشان ما تسرقه أي ثغرة XSS)
+   - refresh token: كوكي httpOnly يديرها المتصفح والسيرفر، الجافاسكربت ما تشوفها */
+let accessToken = null
+export const getToken = () => accessToken
+export const setToken = (t) => {
+  accessToken = t
 }
 
-async function request(path, { method = 'GET', body, token, isForm = false } = {}) {
-  const headers = {}
-  if (!isForm) headers['Content-Type'] = 'application/json'
-  if (token) headers['Authorization'] = `Bearer ${token}`
+const expiredListeners = new Set()
+export const onSessionExpired = (fn) => {
+  expiredListeners.add(fn)
+  return () => expiredListeners.delete(fn)
+}
+const emitExpired = () => expiredListeners.forEach((fn) => fn())
 
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
-  })
-
-  const text = await res.text()
-  const data = text ? JSON.parse(text) : null
-
-  if (!res.ok) {
-    const detail = data?.detail
-    const message = Array.isArray(detail)
-      ? 'تأكد إن كل الحقول معبأة بشكل صحيح'
-      : detail
-      ? translateDetail(detail)
-      : 'حدث خطأ غير متوقع'
-    const error = new Error(message)
-    error.status = res.status
-    throw error
+// بين التبويبات: نشارك التوكن الجديد ونتزامن على تسجيل الخروج
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('2h-auth') : null
+channel?.addEventListener('message', (e) => {
+  if (e.data?.type === 'token') accessToken = e.data.token
+  if (e.data?.type === 'logout') {
+    accessToken = null
+    emitExpired()
   }
+})
+export const broadcastLogout = () => channel?.postMessage({ type: 'logout' })
 
-  return data
+const chains = new Map()
+export async function withLock(name, fn) {
+  if (navigator.locks?.request) return navigator.locks.request(name, fn)
+  const next = (chains.get(name) || Promise.resolve()).catch(() => {}).then(fn)
+  chains.set(name, next)
+  return next
 }
 
-export const api = {
-  // ---- auth ----
-  login: (username, password) =>
-    request('/login', { method: 'POST', body: { username, password } }),
+// مسارات المصادقة تمرّ على /auth مباشرة (مو /api) عشان الكوكي (path=/auth) تنرسل لها
+const baseFor = (path) => (path.startsWith('/auth/') ? '' : API_BASE)
 
-  signup: (username, password) =>
-    request('/users', { method: 'POST', body: { username, password } }),
+async function rawFetch(path, { method = 'GET', body, query, auth = true, timeout = 60000, noAbort = false } = {}) {
+  const url = new URL(baseFor(path) + path, location.origin)
+  if (query) for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v)
+  const headers = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`
 
-  // ---- products ----
-  getProducts: (token) => request('/products', { token }),
-  getMyProducts: (token) => request('/products/my', { token }),
-  searchProducts: (name, token) =>
-    request(`/products/${encodeURIComponent(name)}`, { token }),
-  createProduct: (data, token) =>
-    request('/products', { method: 'POST', body: data, token }),
-  updateProduct: (name, data, token) =>
-    request(`/products/${encodeURIComponent(name)}`, { method: 'PATCH', body: data, token }),
-  deleteProduct: (name, token) =>
-    request(`/products/${encodeURIComponent(name)}`, { method: 'DELETE', token }),
+  const ctrl = new AbortController()
+  const timer = noAbort ? null : setTimeout(() => ctrl.abort(), timeout)
+  const done = trackRequest()
+  try {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    const text = await res.text()
+    let data = null
+    if (text) {
+      try {
+        data = JSON.parse(text)
+      } catch {
+        data = null
+      }
+    }
+    if (!res.ok) throw new ApiError(res.status, data?.detail ?? data?.error ?? res.statusText, { data, retryAfter: Number(res.headers.get('retry-after')) || 0 })
+    return data
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+    throw new ApiError(0, 'network', { cause: e })
+  } finally {
+    if (timer) clearTimeout(timer)
+    done()
+  }
+}
 
-  // ---- cart / purchases / debts ----
-  buyProduct: (productId, token) =>
-    request(`/carts/${productId}`, { method: 'POST', token }),
+/* ============ تجديد الجلسة ============
+   مهم: الباك إند يلغي الـ refresh token القديم أول ما يستخدمه (rotation)، ولو استُخدم مرتين يعتبرها سرقة
+   ويطلّعك من كل الأجهزة. عشان كذا: طلب تجديد واحد فقط في نفس الوقت (قفل)، وما نلغيه بمهلة زمنية. */
+let refreshing = null
+export function refreshSession(staleToken = null) {
+  if (!refreshing) {
+    refreshing = withLock('2h-refresh', async () => {
+      // staleToken = التوكن اللي فشل طلبنا بسببه. لو تغيّر من وقتها، يعني طلب ثاني أو تبويب ثاني جدّد: نستخدم الجديد
+      if (accessToken && accessToken !== staleToken) return accessToken
+      const data = await rawFetch('/auth/refresh', { method: 'POST', auth: false, noAbort: true })
+      accessToken = data.access_token
+      channel?.postMessage({ type: 'token', token: accessToken })
+      return accessToken
+    }).finally(() => {
+      refreshing = null
+    })
+  }
+  return refreshing
+}
 
-  pledgeProduct: (productId, token) =>
-    request(`/carts/pledges/${productId}`, { method: 'POST', token }),
+async function ensureToken(staleToken = null) {
+  try {
+    return await refreshSession(staleToken)
+  } catch (e) {
+    if (e.status === 401) {
+      accessToken = null
+      emitExpired()
+    }
+    throw e
+  }
+}
 
-  getMyPurchases: (token) => request('/carts/me', { token }),
+export async function api(path, opts = {}) {
+  const auth = opts.auth !== false
+  if (auth && !accessToken) await ensureToken() // أول طلب بعد فتح التطبيق: ننتظر التجديد
+  const used = accessToken
+  try {
+    return await rawFetch(path, opts)
+  } catch (e) {
+    if (e.status === 401 && auth) {
+      await ensureToken(used)
+      return rawFetch(path, opts) // محاولة ثانية واحدة فقط
+    }
+    throw e
+  }
+}
 
-  getDebts: (username, token) =>
-    request(`/carts/unpaid_sells${username ? `?username=${encodeURIComponent(username)}` : ''}`, { token }),
-
-  markPaid: (cartId, token) =>
-    request('/carts', { method: 'PATCH', body: { cart_id: cartId, status: true }, token }),
-
-  cancelPurchase: (cartId, token) =>
-    request(`/carts/${cartId}`, { method: 'DELETE', token }),
-
-  // ---- users ----
-  getMe: (token) => request('/users/me', { token }),
-  getAllUsers: (token) => request('/users', { token }),
-
-  updateUsername: (username, token) =>
-    request('/users/username', { method: 'PUT', body: { username }, token }),
-
-  updatePassword: (current_password, new_password, token) =>
-    request('/users/password', { method: 'PUT', body: { current_password, new_password }, token }),
-
-  updateMoney: (money, token) =>
-    request('/users/money', { method: 'PUT', body: { money }, token }),
-
-  saveDeviceToken: (deviceToken, token) =>
-    request('/device-token/', { method: 'POST', body: { token: deviceToken }, token }),
-  
-  deleteAccount: (token) => request('/users', { method: 'DELETE', token }),
+// يجيب كل الصفحات (الباك إند يعطي 10 فقط في الطلب). نستخدمه للقوائم الصغيرة (عائلة!)
+export async function loadAll(path, { query = {}, first = 10, cap = 30 } = {}) {
+  const out = []
+  let after
+  for (let i = 0; i < cap; i++) {
+    const page = await api(path, { query: { ...query, first, after } })
+    out.push(...page.edges.map((e) => e.node))
+    if (!page.pageInfo.hasNextPage) break
+    after = page.pageInfo.endCursor
+  }
+  return out
 }
