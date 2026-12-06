@@ -6,7 +6,7 @@ export const PAGE_SIZE = 10
 
 export const RECAPTCHA = {
   siteKey: import.meta.env.VITE_RECAPTCHA_SITE_KEY || '',
-  version: import.meta.env.VITE_RECAPTCHA_VERSION === 'v3' ? 'v3' : 'v2',
+  version: import.meta.env.VITE_RECAPTCHA_VERSION === 'v2' ? 'v2' : 'v3',
 }
 
 export const FIREBASE = __FIREBASE_CONFIG__
