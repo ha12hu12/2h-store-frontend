@@ -51,10 +51,34 @@ async function registerToken() {
 }
 
 export async function enablePush() {
-  if (!FIREBASE_READY) throw new Error('not-configured')
-  const perm = await Notification.requestPermission() // لازم تنادى من ضغطة زر (شرط الآيفون)
-  if (perm !== 'granted') throw new Error(perm)
-  await registerToken()
+  const fail = (step, msg) => Object.assign(new Error(msg), { step })
+
+  if (!FIREBASE_READY) throw fail('config', 'not-configured')
+
+  const perm = await Notification.requestPermission()
+  if (perm !== 'granted') throw fail('permission', perm)
+
+  const reg = await swRegistration().catch(() => { throw fail('sw', 'sw-timeout') })
+
+  const mm = await messaging()
+  if (!mm) throw fail('firebase', 'unsupported')
+
+  let token
+  try {
+    token = await mm.m.getToken(mm.inst, { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg })
+  } catch (e) {
+    throw fail('token', e?.code || e?.message || 'token-error')
+  }
+  if (!token) throw fail('token', 'no-token')
+
+  try {
+    await api('/device-token', { method: 'POST', body: { token } })
+  } catch (e) {
+    throw fail('server', e?.message || 'server-error')
+  }
+  localStorage.setItem(TOKEN_KEY, token)
+  sessionStorage.setItem('2h:pushPosted', '1')
+  return token
 }
 
 export async function syncPushToken() {

@@ -8,12 +8,13 @@ import { isOnline } from '../lib/connection'
 
 function pushError(e) {
   const m = e?.message || ''
+  const where = e?.step ? ` (الخطوة: ${e.step} — ${e.message})` : ''
   if (!isOnline() || e?.isNetwork) return 'تفعيل الإشعارات يحتاج إنترنت.'
   if (m === 'denied') return 'الإشعارات محظورة. فعّلها من إعدادات المتصفح للموقع.'
   if (m === 'default') return 'ما وافقت على الإذن. جرّب مرة ثانية.'
   if (m === 'not-configured') return 'إعدادات Firebase ناقصة (راجع ملف .env).'
   if (m === 'unsupported') return 'جهازك ما يدعم الإشعارات.'
-  return 'تعذّر تفعيل الإشعارات. جرّب مرة ثانية.'
+  return 'تعذّر تفعيل الإشعارات.' + where
 }
 
 /* بطاقة تظهر في الرئيسية: "فعّل الإشعارات" */
